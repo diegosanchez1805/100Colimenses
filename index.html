@@ -135,7 +135,7 @@ body{font-family:'Montserrat',Arial,sans-serif}
 .frow .fp{width:6.5cqw;display:grid;place-items:center;font-size:2.7cqw;border-radius:.5cqw;color:var(--gold);background:#000b;border:.15cqw solid var(--gold)}
 .frow.zero .fp{color:#ff6b6b;border-color:#ff6b6b}
 .frow.anim .ft{animation:flip .5s ease-out}
-.frow.anim .fp{animation:flip .5s .45s ease-out backwards}
+.frow .fp.pshow{animation:flip .5s ease-out}
 .pname small{font-size:1.3cqw;color:#9fb6ff}
 .pfoot{margin-top:1cqw;display:flex;align-items:center;gap:1.2cqw;font-size:1.8cqw}
 .pfoot .tt{font-size:3.6cqw;min-width:9cqw;text-align:center;padding:0 1cqw;border-radius:.8cqw;background:#000c;border:.25cqw solid var(--gold);line-height:1.2}
@@ -298,7 +298,8 @@ const Sound = {
     try {
       switch (type) {
         case 'ding': this.tone(1046.5, 0, .7, 'sine', .35); this.tone(1568, .09, 1, 'sine', .25); this.tone(2093, .09, .5, 'triangle', .08); break;
-        case 'strike': case 'buzz': this.tone(130, 0, .95, 'sawtooth', .22); this.tone(137, 0, .95, 'square', .14); break;
+        case 'enter': this.tone(660, 0, .12, 'triangle', .18); this.tone(990, .07, .15, 'triangle', .12); break;
+        case 'strike': case 'buzz': case 'miss': this.tone(130, 0, .95, 'sawtooth', .22); this.tone(137, 0, .95, 'square', .14); break;
         case 'tick': this.tone(1250, 0, .09, 'square', .12); break;
         case 'timeup': this.tone(420, 0, .35, 'square', .2); this.tone(300, .38, .9, 'square', .2); break;
         case 'award': this.seq([523, 659, 784, 1046, 1318], .08, .4, 'triangle', .25); break;
@@ -376,15 +377,18 @@ class Board {
     const f = s.fast, pf = p.fast, meta = CONFIG.metaPunosRapidos;
     const cols = [0, 1].map(pi => {
       const hidden = pi === 0 && f.hideP1, phidden = pi === 0 && pf.hideP1;
+      const shown = f.shown[pi], pshown = pf.shown ? pf.shown[pi] : shown;
       const rows = PUNOS_RAPIDOS.map((_, q) => {
         const e = f.entries[pi][q], pe = pf.entries[pi][q];
         if (!e || hidden) return `<div class="frow"><div class="ft"></div><div class="fp"></div></div>`;
         const anim = phidden || !pe || pe.text !== e.text || pe.points !== e.points ? 'anim' : '';
-        return `<div class="frow ${anim} ${e.points ? '' : 'zero'}"><div class="ft d">${esc(e.text)}</div><div class="fp d">${e.points}</div></div>`;
+        // los puntos se ven solo cuando el conductor los revela al final
+        if (q >= shown) return `<div class="frow ${anim}"><div class="ft d">${esc(e.text)}</div><div class="fp d"></div></div>`;
+        return `<div class="frow ${e.points ? '' : 'zero'}"><div class="ft d">${esc(e.text)}</div><div class="fp d ${q >= pshown ? 'pshow' : ''}">${e.points}</div></div>`;
       }).join('');
-      // total de cada jugador con su barra hacia la meta
-      const tot = playerTotal(s, pi), ptot = playerTotal(p, pi), ok = tot >= meta;
-      const foot = hidden
+      // total (solo de lo ya revelado) con su barra hacia la meta
+      const tot = revealedTotal(s, pi), ptot = pf.shown ? revealedTotal(p, pi) : tot, ok = tot >= meta;
+      const foot = hidden || shown === 0
         ? `<div class="pfoot"><span class="tt d"><span class="goldtxt">?</span></span><div class="meter"></div><span class="d">${meta}</span></div>`
         : `<div class="pfoot ${ok ? 'ok' : ''}"><span class="tt d ${ptot !== tot && !phidden ? 'bump' : ''}"><span class="goldtxt">${tot}</span></span>
             <div class="meter"><i style="width:${Math.min(100, tot / meta * 100)}%"></i></div><span class="d">${meta}</span></div>`;
@@ -432,6 +436,8 @@ class Board {
       this.banner('¡Tiempo!', '');
     } else if (fx.type === 'goal') {
       this.banner('¡Lo logró!', `${s.fast.players[d.player]}: ${playerTotal(s, d.player)} puntos`); this.confetti();
+    } else if (fx.type === 'miss') {
+      this.banner('No llegó', `${s.fast.players[d.player]}: ${playerTotal(s, d.player)} de ${CONFIG.metaPunosRapidos} puntos`);
     } else if (fx.type === 'win') {
       this.confetti();
     }
@@ -463,6 +469,7 @@ function roundPts(s, ri) {
   return { pts, bank };
 }
 function playerTotal(s, pi) { return s.fast.entries[pi].reduce((t, e) => t + (e ? e.points : 0), 0); }
+function revealedTotal(s, pi) { return s.fast.entries[pi].slice(0, s.fast.shown[pi]).reduce((t, e) => t + (e ? e.points : 0), 0); }
 // Puños rápidos: gana quien llegue a la meta; si llegan los dos, el que tenga más puntos
 function fastResult(s) {
   const meta = CONFIG.metaPunosRapidos, t = [0, 1].map(pi => playerTotal(s, pi)), ok = t.map(x => x >= meta);
@@ -507,7 +514,7 @@ function newState() {
     screen: 'title', round: 0,
     teams: CONFIG.equipos.map(n => ({ name: n, score: 0 })),
     rounds: RONDAS.map(newRound),
-    fast: { players: [...CONFIG.jugadores], cur: 0, hideP1: false, entries: [0, 1].map(() => PUNOS_RAPIDOS.map(() => null)), time: SECS, running: false },
+    fast: { players: [...CONFIG.jugadores], cur: 0, hideP1: false, entries: [0, 1].map(() => PUNOS_RAPIDOS.map(() => null)), shown: [0, 0], time: SECS, running: false },
     fx: { id: 0, type: null, data: null },
   };
 }
@@ -516,7 +523,7 @@ function loadState() {
     const s = JSON.parse(localStorage.getItem(STORE));
     const okShape = s && s.rounds.length === RONDAS.length && s.rounds.every((r, i) => 'phase' in r && r.revealed.length === RONDAS[i].respuestas.length)
       && s.fast.entries[0].length === PUNOS_RAPIDOS.length;
-    if (okShape) { s.fast.running = false; return s; }
+    if (okShape) { s.fast.running = false; if (!s.fast.shown) s.fast.shown = [0, 0]; return s; }
   } catch (e) {}
   return newState();
 }
@@ -543,6 +550,7 @@ function commit(light) {
 function goStep(i) {
   if (i < 0 || i >= STEPS.length) return;
   if (state.fast.running) stopTimer();
+  clearInterval(revealInt); revealInt = null;
   const st = STEPS[i]; state.screen = st.screen; if (st.round != null) state.round = st.round;
   if (st.screen === 'title') fx('intro');
   if (st.screen === 'final') { const r = fastResult(state); fx(r.played && r.winner === null ? 'buzz' : 'win'); }
@@ -617,11 +625,9 @@ function resetRound() {
 
 /* --- puños rápidos --- */
 function setEntry(q, entry) {
-  const f = state.fast, before = playerTotal(state, f.cur);
-  f.entries[f.cur][q] = entry;
-  const after = playerTotal(state, f.cur), meta = CONFIG.metaPunosRapidos;
-  if (before < meta && after >= meta) fx('goal', { player: f.cur });
-  else fx(entry.points > 0 ? 'ding' : 'buzz');
+  // sonido neutro: los puntos no se delatan hasta la revelación final
+  state.fast.entries[state.fast.cur][q] = entry;
+  fx('enter');
   commit();
 }
 function startTimer() {
@@ -638,6 +644,23 @@ function tick() {
   if (rem <= 5) fx('tick');
   commit(true);
 }
+// Revela los puntos de un jugador renglón por renglón; al final anuncia si llegó a la meta
+let revealInt = null;
+function revealPoints(pi) {
+  const f = state.fast; if (revealInt || f.shown[pi] >= PUNOS_RAPIDOS.length) return;
+  if (f.running) stopTimer();
+  if (pi === 0) f.hideP1 = false;
+  const step = () => {
+    if (f.shown[pi] >= PUNOS_RAPIDOS.length) {
+      clearInterval(revealInt); revealInt = null;
+      fx(playerTotal(state, pi) >= CONFIG.metaPunosRapidos ? 'goal' : 'miss', { player: pi }); commit(); return;
+    }
+    const e = f.entries[pi][f.shown[pi]++];
+    fx(e && e.points > 0 ? 'ding' : 'buzz'); commit();
+  };
+  step(); revealInt = setInterval(step, 1300);
+}
+function hidePoints() { clearInterval(revealInt); revealInt = null; state.fast.shown = [0, 0]; commit(); }
 function resetTimer() { clearInterval(timerInt); state.fast.running = false; state.fast.time = SECS; commit(); }
 
 /* --- render del panel --- */
@@ -708,8 +731,12 @@ function hostFast() {
     ${[0, 1].map(i => `<div class="ftot ${r.ok[i] ? 'ok' : ''}">${esc(f.players[i])}: <b>${r.t[i]}</b> / ${meta} ${r.ok[i] ? '🏆 ¡Llegó a la meta!' : ''}</div>`).join('')}
     ${resultTxt ? `<div class="status" style="margin-top:10px">${resultTxt}. Si los dos llegan a ${meta}, gana el que tenga más puntos.</div>` : ''}
     <p class="note" style="margin:10px 0 4px">Elige la respuesta que coincide con lo que dijo <b>${esc(f.players[f.cur])}</b>. Si no está en la lista, escríbela y pulsa “Otra = 0”.
-      ${f.cur === 1 ? `Mientras juega ${esc(f.players[1])}, las respuestas de ${esc(f.players[0])} quedan ocultas en pantalla; quita la casilla para mostrarlas al final.` : ''}</p>
+      ${f.cur === 1 ? `Mientras juega ${esc(f.players[1])}, las respuestas de ${esc(f.players[0])} quedan ocultas en pantalla.` : ''}
+      En pantalla solo se ven las respuestas: <b>los puntos quedan ocultos</b> hasta que los reveles.</p>
     ${qs}
+    <div class="status" style="margin-top:14px"><b>Al terminar los dos jugadores:</b> revela los puntos (uno por uno, con sonido).
+      <div class="row">${[0, 1].map(i => `<button class="btn-gold big" data-act="freveal" data-i="${i}" ${f.shown[i] >= PUNOS_RAPIDOS.length ? 'disabled' : ''}>🎉 Revelar puntos de ${esc(f.players[i])}</button>`).join('')}
+        <button data-act="fhide" ${f.shown[0] || f.shown[1] ? '' : 'disabled'}>Ocultar puntos otra vez</button></div></div>
     <div class="row"><button class="btn-green" data-act="next" style="margin-left:auto">Ir al final →</button></div>`;
 }
 function hostTitle() {
@@ -780,7 +807,7 @@ function startHost() {
         updateConn(); break;
       }
       case 'reset':
-        if (confirm('¿Reiniciar todo el juego? Se borran marcadores y respuestas.')) { clearInterval(timerInt); const id = state.fx.id; state = newState(); state.fx.id = id; Object.keys(drafts).forEach(k => delete drafts[k]); commit(); }
+        if (confirm('¿Reiniciar todo el juego? Se borran marcadores y respuestas.')) { clearInterval(timerInt); clearInterval(revealInt); revealInt = null; const id = state.fx.id; state = newState(); state.fx.id = id; Object.keys(drafts).forEach(k => delete drafts[k]); commit(); }
         break;
       case 'go': goStep(i); break;
       case 'next': goStep(stepIndex() + 1); break;
@@ -804,6 +831,8 @@ function startHost() {
       case 'fclear': state.fast.entries[state.fast.cur][q] = null; commit(); break;
       case 'ttoggle': state.fast.running ? stopTimer() : startTimer(); break;
       case 'treset': resetTimer(); break;
+      case 'freveal': revealPoints(i); break;
+      case 'fhide': hidePoints(); break;
     }
   });
   document.addEventListener('input', e => {

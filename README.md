@@ -14,7 +14,7 @@ Juego estilo concurso de encuestas para presentar en proyector. Funciona en el n
 - Cara a cara y luego el conductor elige qué equipo tiene el turno.
 - Al tercer error, el otro equipo puede **robar** las respuestas que faltan; con un solo error termina la ronda.
 - Cada equipo se lleva los puntos de las respuestas que él mismo descubrió.
-- **Puños rápidos**: pasa un jugador por equipo, 40 segundos cada uno. Cada jugador necesita juntar 200 puntos (máximo 300); si los dos llegan, gana el que tenga más.
+- **Puños rápidos**: pasa un jugador por equipo, 40 segundos cada uno. Cada jugador necesita juntar 200 puntos (máximo 300); si los dos llegan, gana el que tenga más. Durante el juego solo se ven las respuestas; los puntos se revelan al final, uno por uno.
 
 ## Atajos de teclado
 
