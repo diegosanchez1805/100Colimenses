@@ -154,6 +154,7 @@ body{font-family:'Montserrat',Arial,sans-serif}
 .final .fm{margin-top:2.5cqw;font-size:2.2cqw;font-weight:800}
 
 .wait{justify-content:center;font-size:2.4cqw;font-weight:700;text-align:center;gap:1.5cqw;color:#cfe0ff}
+.wait small{font-size:1.5cqw;font-weight:500;opacity:.8}
 
 /* ===================== PANTALLA DEL PÚBLICO ===================== */
 body.display{background:#000;height:100vh;overflow:hidden;display:flex;align-items:center;justify-content:center;cursor:none}
@@ -168,6 +169,7 @@ body.host{background:#0b1020;color:#e8ecf8;min-height:100vh}
 .hhead h1{font:400 24px var(--disp);letter-spacing:.04em;color:var(--gold);margin-right:auto}
 .conn{font-size:13px;padding:5px 10px;border-radius:20px;background:#3a1d1d;color:#ffb3b3}
 .conn.ok{background:#173a22;color:#9dffb0}
+.tablink{color:var(--gold);font-size:13px;font-weight:700}
 .hmain{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:18px;padding:18px 20px;align-items:start}
 @media (max-width:1100px){.hmain{grid-template-columns:1fr}}
 .card{background:#141c36;border:1px solid #263156;border-radius:12px;padding:16px;margin-bottom:16px}
@@ -238,6 +240,7 @@ kbd{font:700 12px Montserrat,Arial;background:#2a3765;border-radius:5px;padding:
     <h1 id="htitle">100 Colimenses Dijeron · Panel del conductor</h1>
     <span id="conn" class="conn">Pantalla del público: no abierta</span>
     <button class="btn-gold" data-act="open">🖥️ Abrir pantalla del público</button>
+    <a class="tablink" href="?view=pantalla" target="_blank">o ábrela en una pestaña nueva</a>
     <button data-act="reset">Reiniciar juego</button>
   </header>
   <div class="hmain">
@@ -272,6 +275,8 @@ kbd{font:700 12px Montserrat,Arial;background:#2a3765;border-radius:5px;padding:
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const MSG = '100colimenses';
+const SYNC = '100colimenses-sync', SYNC_UP = '100colimenses-sync-up';
+const BC = (() => { try { return new BroadcastChannel(MSG); } catch (e) { return null; } })();
 const XSVG = '<svg viewBox="0 0 100 100"><path d="M18 18L82 82M82 18L18 82" stroke="#ff2020" stroke-width="17" stroke-linecap="round"/></svg>';
 const multLabel = m => m === 2 ? 'Puntos dobles' : m === 3 ? 'Puntos triples' : m > 1 ? `Puntos ×${m}` : '';
 document.title = CONFIG.logo.join(' ');
@@ -486,12 +491,24 @@ function startDisplay() {
   $('#display').classList.remove('hidden');
   const board = new Board($('#screen'), true);
   const opener = window.opener;
-  board.waiting(opener ? 'Conectando con el panel del conductor…' : 'Abre esta pantalla desde el panel del conductor<br>(botón “Abrir pantalla del público”).');
-  const post = m => { try { if (opener && !opener.closed) opener.postMessage({ app: MSG, ...m }, '*'); } catch (e) {} };
-  window.addEventListener('message', e => {
-    const m = e.data; if (!m || m.app !== MSG) return;
-    if (m.type === 'state') board.update(m.state);
-  });
+  board.waiting('Esperando al panel del conductor…<br><small>Deja abierto el panel (index.html) en otra pestaña o ventana de este mismo navegador.</small>');
+  // Canales hacia el panel: ventana que la abrió, BroadcastChannel y localStorage (si el navegador bloquea ventanas emergentes)
+  const openerOk = () => { try { return !!opener && !opener.closed; } catch (e) { return false; } };
+  const post = (m, all = true) => {
+    const msg = { app: MSG, ...m, id: Math.random() };
+    if (openerOk()) { try { opener.postMessage(msg, '*'); } catch (e) {} if (!all) return; }
+    if (BC) { BC.postMessage(msg); if (!all) return; }
+    try { localStorage.setItem(SYNC_UP, JSON.stringify(msg)); } catch (e) {}
+  };
+  let lastSeq = 0;
+  const onMsg = m => {
+    if (!m || m.app !== MSG || m.type !== 'state' || m.seq <= lastSeq) return;   // ignora estados viejos o repetidos
+    lastSeq = m.seq; board.update(m.state);
+  };
+  window.addEventListener('message', e => onMsg(e.data));
+  if (BC) BC.addEventListener('message', e => onMsg(e.data));
+  window.addEventListener('storage', e => { if (e.key === SYNC && e.newValue) try { onMsg(JSON.parse(e.newValue)); } catch (err) {} });
+  try { onMsg(JSON.parse(localStorage.getItem(SYNC))); } catch (e) {}
   post({ type: 'hello' });
   setInterval(() => post({ type: 'ping' }), 2000);
   const fs = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
@@ -499,7 +516,7 @@ function startDisplay() {
   document.addEventListener('keydown', e => {
     if (e.key === 'f' || e.key === 'F') { fs(); return; }
     if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault();
-    post({ type: 'key', key: e.key });
+    post({ type: 'key', key: e.key }, false);   // las teclas van por un solo canal para no repetirse
   });
 }
 
@@ -532,11 +549,19 @@ let state, preview, displayWin = null, timerInt = null, endsAt = 0;
 const STEPS = [{ screen: 'title' }, ...RONDAS.map((_, i) => ({ screen: 'round', round: i })), { screen: 'fast' }, { screen: 'final' }];
 const stepIndex = () => STEPS.findIndex(st => st.screen === state.screen && (st.screen !== 'round' || st.round === state.round));
 const stepLabel = st => st.screen === 'title' ? 'Portada' : st.screen === 'fast' ? 'Puños rápidos' : st.screen === 'final' ? 'Final' : `Ronda ${st.round + 1}${RONDAS[st.round].multiplicador > 1 ? ' ×' + RONDAS[st.round].multiplicador : ''}`;
-const displayOn = () => { try { return !!displayWin && !displayWin.closed; } catch (e) { return false; } };
+let lastSeen = 0, seq = 0;
+const displayOn = () => { try { if (displayWin && !displayWin.closed) return true; } catch (e) {} return Date.now() - lastSeen < 5000; };
 const curRound = () => state.rounds[state.round];
 
 function fx(type, data = null) { state.fx = { id: state.fx.id + 1, type, data }; }
-function send() { if (displayOn()) try { displayWin.postMessage({ app: MSG, type: 'state', state }, '*'); } catch (e) {} }
+// Envía el estado por todos los canales; la pantalla descarta repetidos con `seq`
+function send() {
+  seq = Math.max(Date.now(), seq + 1);
+  const msg = { app: MSG, type: 'state', state, seq };
+  try { if (displayWin && !displayWin.closed) displayWin.postMessage(msg, '*'); } catch (e) {}
+  if (BC) try { BC.postMessage(msg); } catch (e) {}
+  try { localStorage.setItem(SYNC, JSON.stringify(msg)); } catch (e) {}
+}
 function commit(light) {
   if (!light) try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {}
   preview.sound = !displayOn();          // si no hay pantalla abierta, el sonido sale del panel
@@ -803,7 +828,8 @@ function startHost() {
       case 'open': {
         const url = location.href.split(/[?#]/)[0] + '?view=pantalla';
         const w = window.open(url, 'pantalla100', 'width=1280,height=760');
-        if (w) { displayWin = w; } else alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para este archivo.');
+        if (w) { displayWin = w; }
+        else alert('El navegador bloqueó la ventana emergente.\n\nUsa el enlace “o ábrela en una pestaña nueva” (junto al botón), o permite las ventanas emergentes para esta página.');
         updateConn(); break;
       }
       case 'reset':
@@ -852,16 +878,21 @@ function startHost() {
     if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault();
     handleKey(e.key);
   });
-  window.addEventListener('message', e => {
-    const m = e.data; if (!m || m.app !== MSG) return;
+  const seenKeys = new Set();
+  const onUp = (m, source) => {
+    if (!m || m.app !== MSG) return;
     if (m.type === 'hello' || m.type === 'ping') {
-      const isNew = displayWin !== e.source;
-      displayWin = e.source;
-      if (m.type === 'hello' || isNew) send();
+      const wasOn = displayOn();
+      lastSeen = Date.now();
+      if (source && source !== window) displayWin = source;
+      if (m.type === 'hello' || !wasOn) send();
       updateConn();
     }
-    if (m.type === 'key') handleKey(m.key);
-  });
+    if (m.type === 'key' && !seenKeys.has(m.id)) { seenKeys.add(m.id); handleKey(m.key); }
+  };
+  window.addEventListener('message', e => onUp(e.data, e.source));
+  if (BC) BC.addEventListener('message', e => onUp(e.data));
+  window.addEventListener('storage', e => { if (e.key === SYNC_UP && e.newValue) try { onUp(JSON.parse(e.newValue)); } catch (err) {} });
   setInterval(updateConn, 2000);
 }
 
