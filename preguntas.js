@@ -12,7 +12,7 @@ const CONFIG = {
   equipos: ["Equipo 1", "Equipo 2"],
   jugadores: ["Jugador 1", "Jugador 2"],
   segundosPunosRapidos: 40,
-  metaPunosRapidos: 200,
+  metaPunosRapidos: 200, // puntos que necesita CADA jugador
 };
 
 // 1RA PARTE: rondas de puntos normales, dobles y triples
@@ -64,30 +64,31 @@ const RONDAS = [
   },
 ];
 
-// RONDA DE PUÑOS RÁPIDOS (2 concursantes, meta 200, máximo 360)
+// RONDA DE PUÑOS RÁPIDOS: pasa un jugador por equipo; cada uno necesita 200 puntos
+// (máximo 300 por jugador). Si los dos llegan, gana el que tenga más.
 const PUNOS_RAPIDOS = [
   {
     pregunta: "Menciona un país al que la gente sueña con viajar",
-    respuestas: [["Francia", 30], ["Japón", 25], ["Italia", 20], ["Estados Unidos", 15], ["España", 10]],
+    respuestas: [["Francia", 50], ["Japón", 40], ["Italia", 30], ["Estados Unidos", 20], ["España", 10]],
   },
   {
     pregunta: "Menciona algo que haces al despertar",
-    respuestas: [["Apagar la alarma", 30], ["Revisar el celular", 25], ["Ir al baño", 20], ["Bañarse", 15], ["Desayunar", 10]],
+    respuestas: [["Apagar la alarma", 50], ["Revisar el celular", 40], ["Ir al baño", 30], ["Bañarse", 20], ["Desayunar", 10]],
   },
   {
     pregunta: "Menciona un alimento que no puede faltar en una fiesta",
-    respuestas: [["Pastel", 30], ["Pizza", 25], ["Tacos", 20], ["Botanas", 15], ["Refresco", 10]],
+    respuestas: [["Pastel", 50], ["Pizza", 40], ["Tacos", 30], ["Botanas", 20], ["Refresco", 10]],
   },
   {
     pregunta: "Menciona un animal que produzca miedo",
-    respuestas: [["Serpiente", 30], ["Tiburón", 25], ["Araña", 20], ["León", 15], ["Cocodrilo", 10]],
+    respuestas: [["Serpiente", 50], ["Tiburón", 40], ["Araña", 30], ["León", 20], ["Cocodrilo", 10]],
   },
   {
     pregunta: "Menciona algo que llevarías a una isla desierta",
-    respuestas: [["Agua", 30], ["Comida", 25], ["Cuchillo", 20], ["Celular", 15], ["Encendedor", 10]],
+    respuestas: [["Agua", 50], ["Comida", 40], ["Cuchillo", 30], ["Celular", 20], ["Encendedor", 10]],
   },
   {
     pregunta: "Menciona una profesión famosa",
-    respuestas: [["Médico", 30], ["Abogado", 25], ["Empresario", 20], ["Futbolista", 15], ["Ingeniero", 10]],
+    respuestas: [["Médico", 50], ["Abogado", 40], ["Empresario", 30], ["Futbolista", 20], ["Ingeniero", 10]],
   },
 ];

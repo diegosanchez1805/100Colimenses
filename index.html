@@ -136,12 +136,14 @@ body{font-family:'Montserrat',Arial,sans-serif}
 .frow.zero .fp{color:#ff6b6b;border-color:#ff6b6b}
 .frow.anim .ft{animation:flip .5s ease-out}
 .frow.anim .fp{animation:flip .5s .45s ease-out backwards}
-.ftotal{margin-top:1.4cqw;display:flex;align-items:center;gap:2cqw;font-size:2.4cqw}
-.ftotal .tt{font-size:5cqw;min-width:12cqw;text-align:center;padding:0 1.5cqw;border-radius:1cqw;background:#000c;border:.3cqw solid var(--gold);line-height:1.2}
-.ftotal.ok .tt{border-color:#5dff7a;box-shadow:0 0 3cqw rgba(93,255,122,.7)}
+.pname small{font-size:1.3cqw;color:#9fb6ff}
+.pfoot{margin-top:1cqw;display:flex;align-items:center;gap:1.2cqw;font-size:1.8cqw}
+.pfoot .tt{font-size:3.6cqw;min-width:9cqw;text-align:center;padding:0 1cqw;border-radius:.8cqw;background:#000c;border:.25cqw solid var(--gold);line-height:1.2}
+.pfoot .meter{flex:1;width:auto}
+.pfoot.ok .tt{border-color:#5dff7a;box-shadow:0 0 3cqw rgba(93,255,122,.7)}
+.pfoot.ok .meter i{background:linear-gradient(90deg,#1fd655,#9dffb0)}
 .meter{width:26cqw;height:1.6cqw;border-radius:1cqw;background:#0008;border:.2cqw solid #fff5;overflow:hidden}
 .meter i{display:block;height:100%;background:linear-gradient(90deg,#ffb300,#ffe982);transition:width .6s}
-.ftotal.ok .meter i{background:linear-gradient(90deg,#1fd655,#9dffb0)}
 
 /* final */
 .final{justify-content:center;text-align:center}
@@ -220,7 +222,6 @@ kbd{font:700 12px Montserrat,Arial;background:#2a3765;border-radius:5px;padding:
 .fopts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .fopts button{padding:7px 10px;font-size:13px}
 .fopts .sel{background:#1d8f43;box-shadow:inset 0 0 0 2px #9dffb0}
-.fopts .byp1{box-shadow:inset 0 0 0 2px #ff7a3a}
 .fopts input{width:170px}
 .ftot{display:flex;gap:14px;align-items:center;font-size:16px;font-weight:700;margin-top:12px}
 .ftot b{font:400 34px var(--disp);color:var(--gold)}
@@ -372,7 +373,7 @@ class Board {
       <div class="strikes">${xs}${steal}</div></div>`;
   }
   fast(s, p) {
-    const f = s.fast, pf = p.fast, total = fastTotal(s), ok = total >= CONFIG.metaPunosRapidos;
+    const f = s.fast, pf = p.fast, meta = CONFIG.metaPunosRapidos;
     const cols = [0, 1].map(pi => {
       const hidden = pi === 0 && f.hideP1, phidden = pi === 0 && pf.hideP1;
       const rows = PUNOS_RAPIDOS.map((_, q) => {
@@ -381,26 +382,37 @@ class Board {
         const anim = phidden || !pe || pe.text !== e.text || pe.points !== e.points ? 'anim' : '';
         return `<div class="frow ${anim} ${e.points ? '' : 'zero'}"><div class="ft d">${esc(e.text)}</div><div class="fp d">${e.points}</div></div>`;
       }).join('');
-      return `<div class="fcol ${f.cur === pi ? 'cur' : ''}"><div class="pname">${esc(f.players[pi])}</div>${rows}</div>`;
+      // total de cada jugador con su barra hacia la meta
+      const tot = playerTotal(s, pi), ptot = playerTotal(p, pi), ok = tot >= meta;
+      const foot = hidden
+        ? `<div class="pfoot"><span class="tt d"><span class="goldtxt">?</span></span><div class="meter"></div><span class="d">${meta}</span></div>`
+        : `<div class="pfoot ${ok ? 'ok' : ''}"><span class="tt d ${ptot !== tot && !phidden ? 'bump' : ''}"><span class="goldtxt">${tot}</span></span>
+            <div class="meter"><i style="width:${Math.min(100, tot / meta * 100)}%"></i></div><span class="d">${meta}</span></div>`;
+      return `<div class="fcol ${f.cur === pi ? 'cur' : ''}"><div class="pname">${esc(f.players[pi])} <small>· ${esc(s.teams[pi].name)}</small></div>${rows}${foot}</div>`;
     }).join('');
     const tcls = f.running ? (f.time <= 5 ? 'low' : 'run') : '';
-    const pct = Math.min(100, total / CONFIG.metaPunosRapidos * 100);
     return `<div class="scr fast">
-      <div class="fhead"><div class="ftitle d goldtxt">Puños rápidos<small>Meta: ${CONFIG.metaPunosRapidos} puntos</small></div>
+      <div class="fhead"><div class="ftitle d goldtxt">Puños rápidos<small>Cada jugador necesita ${meta} puntos</small></div>
         <div class="timer d ${tcls}">${f.time}</div></div>
-      <div class="fboard frame">${cols}</div>
-      <div class="ftotal ${ok ? 'ok' : ''}"><span class="d">Total</span><span class="tt d ${fastTotal(p) !== total ? 'bump' : ''}"><span class="goldtxt">${total}</span></span>
-        <div class="meter"><i style="width:${pct}%"></i></div><span class="d">${CONFIG.metaPunosRapidos}</span></div></div>`;
+      <div class="fboard frame">${cols}</div></div>`;
   }
   final(s) {
-    const [a, b] = s.teams;
-    const tie = a.score === b.score, w = a.score > b.score ? a : b;
-    const ft = fastTotal(s), played = s.fast.entries.some(r => r.some(Boolean));
+    const r = fastResult(s), meta = CONFIG.metaPunosRapidos;
+    if (!r.played) {   // sin puños rápidos: gana por marcador
+      const [a, b] = s.teams, tie = a.score === b.score, w = a.score > b.score ? a : b;
+      return `<div class="scr final">
+        <div class="w1 d">${tie ? '¡Tenemos un' : '¡Felicidades'}</div>
+        <div class="w2 d goldtxt">${tie ? 'Empate!' : esc(w.name) + '!'}</div>
+        <div class="sc">${this.teamBox(s, 0)}${this.teamBox(s, 1)}</div></div>`;
+    }
+    const w = r.winner;
+    const [l1, l2] = w === 'tie' ? ['¡Tenemos un', 'Empate!'] : w === null ? ['Nadie llegó a', `${meta} puntos`] : ['¡Felicidades', esc(s.teams[w].name) + '!'];
+    const box = i => `<div class="team ${w === i ? 'active' : ''}"><div class="tname">${esc(s.fast.players[i])}</div>
+      <div class="tscore d goldtxt">${r.t[i]}</div><div class="rpts">${esc(s.teams[i].name)}${r.ok[i] ? ' · ¡llegó a la meta!' : ''}</div></div>`;
     return `<div class="scr final">
-      <div class="w1 d">${tie ? '¡Tenemos un' : '¡Felicidades'}</div>
-      <div class="w2 d goldtxt">${tie ? 'Empate!' : esc(w.name) + '!'}</div>
-      <div class="sc">${this.teamBox(s, 0)}${this.teamBox(s, 1)}</div>
-      ${played ? `<div class="fm">Puños rápidos: ${ft} puntos — ${ft >= CONFIG.metaPunosRapidos ? '¡Meta alcanzada! 🏆' : 'no se alcanzó la meta'}</div>` : ''}</div>`;
+      <div class="w1 d">${l1}</div><div class="w2 d goldtxt">${l2}</div>
+      <div class="sc">${box(0)}${box(1)}</div>
+      <div class="fm">Puños rápidos · meta ${meta} puntos por jugador</div></div>`;
   }
   effect(fx, s) {
     const d = fx.data || {};
@@ -419,7 +431,7 @@ class Board {
     } else if (fx.type === 'timeup') {
       this.banner('¡Tiempo!', '');
     } else if (fx.type === 'goal') {
-      this.banner('¡Lo lograron!', `${fastTotal(s)} puntos`); this.confetti();
+      this.banner('¡Lo logró!', `${s.fast.players[d.player]}: ${playerTotal(s, d.player)} puntos`); this.confetti();
     } else if (fx.type === 'win') {
       this.confetti();
     }
@@ -450,7 +462,16 @@ function roundPts(s, ri) {
   });
   return { pts, bank };
 }
-function fastTotal(s) { return s.fast.entries.flat().reduce((t, e) => t + (e ? e.points : 0), 0); }
+function playerTotal(s, pi) { return s.fast.entries[pi].reduce((t, e) => t + (e ? e.points : 0), 0); }
+// Puños rápidos: gana quien llegue a la meta; si llegan los dos, el que tenga más puntos
+function fastResult(s) {
+  const meta = CONFIG.metaPunosRapidos, t = [0, 1].map(pi => playerTotal(s, pi)), ok = t.map(x => x >= meta);
+  let winner = null;
+  if (ok[0] && ok[1]) winner = t[0] === t[1] ? 'tie' : t[0] > t[1] ? 0 : 1;
+  else if (ok[0]) winner = 0;
+  else if (ok[1]) winner = 1;
+  return { t, ok, winner, played: s.fast.entries.some(r => r.some(Boolean)) };
+}
 
 /* ======================= PANTALLA DEL PÚBLICO ======================= */
 function startDisplay() {
@@ -524,7 +545,7 @@ function goStep(i) {
   if (state.fast.running) stopTimer();
   const st = STEPS[i]; state.screen = st.screen; if (st.round != null) state.round = st.round;
   if (st.screen === 'title') fx('intro');
-  if (st.screen === 'final') fx('win');
+  if (st.screen === 'final') { const r = fastResult(state); fx(r.played && r.winner === null ? 'buzz' : 'win'); }
   commit();
 }
 const remaining = rs => rs.revealed.some(r => !r);
@@ -596,10 +617,11 @@ function resetRound() {
 
 /* --- puños rápidos --- */
 function setEntry(q, entry) {
-  const f = state.fast, before = fastTotal(state);
+  const f = state.fast, before = playerTotal(state, f.cur);
   f.entries[f.cur][q] = entry;
-  const after = fastTotal(state), meta = CONFIG.metaPunosRapidos;
-  fx(before < meta && after >= meta ? 'goal' : entry.points > 0 ? 'ding' : 'buzz');
+  const after = playerTotal(state, f.cur), meta = CONFIG.metaPunosRapidos;
+  if (before < meta && after >= meta) fx('goal', { player: f.cur });
+  else fx(entry.points > 0 ? 'ding' : 'buzz');
   commit();
 }
 function startTimer() {
@@ -656,35 +678,37 @@ function hostRound() {
       <button class="btn-green" data-act="next" style="margin-left:auto">Siguiente →</button></div>`;
 }
 function hostFast() {
-  const f = state.fast, total = fastTotal(state), meta = CONFIG.metaPunosRapidos;
+  const f = state.fast, meta = CONFIG.metaPunosRapidos, r = fastResult(state);
+  const maxPts = PUNOS_RAPIDOS.reduce((t, p) => t + Math.max(...p.respuestas.map(a => a[1])), 0);
+  const n = state.teams.map(t => esc(t.name));
   const qs = PUNOS_RAPIDOS.map((p, q) => {
-    const mine = f.entries[f.cur][q], p1 = f.entries[0][q];
+    const mine = f.entries[f.cur][q];
     const got = [0, 1].map(pi => { const e = f.entries[pi][q]; return `${esc(f.players[pi])}: <b>${e ? esc(e.text) + ' (' + e.points + ')' : '—'}</b>`; }).join(' &nbsp;|&nbsp; ');
-    const opts = p.respuestas.map((a, i) => {
-      const sel = mine && mine.idx === i ? 'sel' : '', byp1 = f.cur === 1 && p1 && p1.idx === i ? 'byp1' : '';
-      return `<button class="${sel} ${byp1}" data-act="fset" data-q="${q}" data-i="${i}" title="${byp1 ? 'El jugador 1 ya dijo esta respuesta' : ''}">${esc(a[0])} ${a[1]}</button>`;
-    }).join('');
+    const opts = p.respuestas.map((a, i) =>
+      `<button class="${mine && mine.idx === i ? 'sel' : ''}" data-act="fset" data-q="${q}" data-i="${i}">${esc(a[0])} ${a[1]}</button>`).join('');
     return `<div class="fq"><div class="fqh"><span class="n">${q + 1}.</span><span class="qt">${esc(p.pregunta)}</span><span class="got">${got}</span></div>
       <div class="fopts">${opts}
         <input type="text" id="otra-${q}" data-bind="otra" data-q="${q}" placeholder="Otra respuesta…" value="${esc(drafts[q] || '')}">
         <button class="btn-red" data-act="fotra" data-q="${q}">Otra = 0</button>
-        <button data-act="fdup">Repetida 🔔</button>
         <button data-act="fclear" data-q="${q}" ${mine ? '' : 'disabled'}>Borrar</button></div></div>`;
   }).join('');
-  return `<h2>Puños rápidos · meta ${meta} puntos (máximo ${PUNOS_RAPIDOS.length * 2 * Math.max(...PUNOS_RAPIDOS.map(p => p.respuestas[0][1]))})</h2>
+  const resultTxt = !r.played ? '' : r.winner === 'tie' ? 'Empate: los dos llegaron con los mismos puntos'
+    : r.winner === null ? `Nadie ha llegado a ${meta}` : `Va ganando ${esc(f.players[r.winner])} (${n[r.winner]})`;
+  return `<h2>Puños rápidos · un jugador por equipo · meta ${meta} puntos cada uno (máximo ${maxPts})</h2>
     <div class="row" style="margin-top:0">
-      ${[0, 1].map(i => `<input type="text" id="pl-${i}" data-bind="player" data-i="${i}" value="${esc(f.players[i])}" style="width:150px">`).join('')}
+      ${[0, 1].map(i => `<label class="toggle">${n[i]}: <input type="text" id="pl-${i}" data-bind="player" data-i="${i}" value="${esc(f.players[i])}" style="width:150px"></label>`).join('')}
     </div>
     <div class="row">Turno de:
-      ${[0, 1].map(i => `<button class="${f.cur === i ? 'btn-gold' : ''}" data-act="fcur" data-i="${i}">${esc(f.players[i])}</button>`).join('')}
+      ${[0, 1].map(i => `<button class="${f.cur === i ? 'btn-gold' : ''}" data-act="fcur" data-i="${i}">${esc(f.players[i])} (${n[i]})</button>`).join('')}
       <label class="toggle"><input type="checkbox" data-bind="hideP1" ${f.hideP1 ? 'checked' : ''}> Ocultar en pantalla las respuestas de ${esc(f.players[0])}</label>
     </div>
     <div class="row"><span id="htimer" class="htimer ${f.running ? 'run' : ''}">${f.time}</span>
       <button class="big ${f.running ? 'btn-red' : 'btn-green'}" data-act="ttoggle">${f.running ? '⏸ Pausar' : '▶ Iniciar'} (Espacio)</button>
       <button data-act="treset">↺ Reiniciar a ${SECS} s</button></div>
-    <div class="ftot ${total >= meta ? 'ok' : ''}">Total: <b>${total}</b> / ${meta} ${total >= meta ? '🏆 ¡Meta alcanzada!' : ''}</div>
+    ${[0, 1].map(i => `<div class="ftot ${r.ok[i] ? 'ok' : ''}">${esc(f.players[i])}: <b>${r.t[i]}</b> / ${meta} ${r.ok[i] ? '🏆 ¡Llegó a la meta!' : ''}</div>`).join('')}
+    ${resultTxt ? `<div class="status" style="margin-top:10px">${resultTxt}. Si los dos llegan a ${meta}, gana el que tenga más puntos.</div>` : ''}
     <p class="note" style="margin:10px 0 4px">Elige la respuesta que coincide con lo que dijo <b>${esc(f.players[f.cur])}</b>. Si no está en la lista, escríbela y pulsa “Otra = 0”.
-      ${f.cur === 1 ? 'Las respuestas con borde naranja ya las dijo el jugador 1 (usa “Repetida”).' : ''}</p>
+      ${f.cur === 1 ? `Mientras juega ${esc(f.players[1])}, las respuestas de ${esc(f.players[0])} quedan ocultas en pantalla; quita la casilla para mostrarlas al final.` : ''}</p>
     ${qs}
     <div class="row"><button class="btn-green" data-act="next" style="margin-left:auto">Ir al final →</button></div>`;
 }
@@ -695,8 +719,13 @@ function hostTitle() {
     <button class="btn-green big" data-act="next" style="margin-left:auto">Comenzar Ronda 1 →</button></div>`;
 }
 function hostFinal() {
-  const [a, b] = state.teams;
-  return `<h2>Final</h2><p class="q">${a.score === b.score ? 'Empate' : 'Gana ' + esc((a.score > b.score ? a : b).name)} · ${esc(a.name)} ${a.score} — ${b.score} ${esc(b.name)}</p>
+  const [a, b] = state.teams, r = fastResult(state), f = state.fast, meta = CONFIG.metaPunosRapidos;
+  const head = !r.played
+    ? `${a.score === b.score ? 'Empate' : 'Gana ' + esc((a.score > b.score ? a : b).name)} por marcador (no se jugó Puños rápidos)`
+    : r.winner === 'tie' ? 'Empate en Puños rápidos' : r.winner === null ? `Nadie llegó a ${meta} en Puños rápidos`
+    : `Gana ${esc(state.teams[r.winner].name)} (${esc(f.players[r.winner])})`;
+  return `<h2>Final</h2><p class="q">${head}</p>
+    <p class="note">Puños rápidos: ${esc(f.players[0])} ${r.t[0]} — ${r.t[1]} ${esc(f.players[1])} · Marcador de rondas: ${esc(a.name)} ${a.score} — ${b.score} ${esc(b.name)}</p>
     <div class="row"><button data-act="confetti">🎉 Lanzar confeti otra vez</button><button data-act="reset">Nuevo juego</button></div>`;
 }
 function renderHost() {
@@ -772,7 +801,6 @@ function startHost() {
         clearInterval(timerInt); state.fast.running = false; state.fast.time = SECS; commit(); break;
       case 'fset': { const a = PUNOS_RAPIDOS[q].respuestas[i]; setEntry(q, { idx: i, text: a[0], points: a[1] }); break; }
       case 'fotra': { const t = (drafts[q] || '').trim() || '—'; drafts[q] = ''; setEntry(q, { idx: -1, text: t, points: 0 }); break; }
-      case 'fdup': fx('buzz'); commit(); break;
       case 'fclear': state.fast.entries[state.fast.cur][q] = null; commit(); break;
       case 'ttoggle': state.fast.running ? stopTimer() : startTimer(); break;
       case 'treset': resetTimer(); break;
